@@ -1,0 +1,29 @@
+Received: by mailbox-1.northwind.example with LMTP id kk1; Thu, 19 Nov 2026 07:30:05 +0000
+Received: from out4.fernbooks.example (out4.fernbooks.example [192.0.2.44])
+ by mx.northwind.example with ESMTPS id 9d3 for <priya@northwind.example>
+ (version=TLSv1.3 cipher=TLS_AES_256_GCM_SHA384); Thu, 19 Nov 2026 07:30:04 +0000
+Authentication-Results: mx.northwind.example;
+ spf=pass smtp.mailfrom=mail.fernbooks.example;
+ dkim=pass header.d=fernbooks.example header.s=k1;
+ dmarc=pass (p=reject) header.from=fernbooks.example
+Return-Path: <bounces@mail.fernbooks.example>
+From: Fern Books <orders@fernbooks.example>
+To: Priya Raman <priya@northwind.example>
+Subject: Your order has shipped
+Date: Thu, 19 Nov 2026 07:30:02 +0000
+Message-ID: <order-20418@fernbooks.example>
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="b1"
+
+--b1
+Content-Type: text/plain; charset=utf-8
+
+Good news, Priya. Order 20418 is on its way and should arrive on Saturday.
+Track it: https://fernbooks.example/orders/20418
+
+--b1
+Content-Type: text/html; charset=utf-8
+
+<p>Good news, Priya. Order 20418 is on its way and should arrive on Saturday.</p>
+<p><a href="https://fernbooks.example/orders/20418">Track your parcel</a></p>
+--b1--

@@ -1,47 +1,64 @@
-﻿# EmailInspector
-Email Header Analysis is a web + CLI based project developed with the aim of investigating emails to distinguish malicious emails from genuine ones.
+# Email Inspector
 
-In today’s scenario where everything is going on in online mode and the main mode of communication is through emails, it becomes very difficult to identify fake/phishing emails and because of this the amount of fake/phishing email attacks have increased drastically. Employees with no knowledge about cyber security are the most vulnerable to such attacks and pose a major security concern to their organizations. 
+Find out whether an email is genuine, and why. Drop in a message and get a verdict, the evidence behind it, and what to do next.
 
-Therefore having a solution to identify such emails with just one click would be a great help to society.  
+![A phishing email being inspected](docs/screenshot.png)
 
-## Intial Setup:
-* <b>Follow the below steps and make sure you satisfy all requirements:</b>
-  1. Install Python 3+: If you don't already have Python 3+ installed, grab it from https://www.python.org/downloads/. You'll want to download and install the latest version of        Python 3.x. As of 2019-10-14, that is Version 3.8.
-  2. Install Dependencies: In a command prompt or Terminal window, navigate to the directory containing this repository's files. Then, type the following, and press enter:
-     pip install -r requirements.txt
- 
-## Intial Setup using docker:
-* <b>Follow the below steps:</b>
-   1. docker pull tanishq512/email-image1:2
-   2. docker run -p 80:80 tanishq512/email-image1:2  
-     
-### EmailInspector Usage with web Interface:
-* Follow the below steps:
-  1. In command prompt type python EmailInspector-Web.py, this will run the server then follow the link: http://127.0.0.1:5000
-  
-     ![alt text](https://github.com/TanishqDsharma/EmailInspector/blob/main/screenshots/2021-06-27%2015_05_24-EmailInspector-Web.py%20-%20EmailInspector.png)
-  
-  2. Now paste your email data in text area  
-     
-     ![alt text](https://github.com/TanishqDsharma/EmailInspector/blob/main/screenshots/2021-06-27%2015_10_17-Mail.png)
-  
-  3. After pasting your email data in Click on "Analyze it" button and you will get your email data Analyzed.
-     
-     ![alt text](https://github.com/TanishqDsharma/EmailInspector/blob/main/screenshots/2021-06-27%2015_10_58-Response.png)
-     
-     ![alt text](https://github.com/TanishqDsharma/EmailInspector/blob/main/screenshots/2021-06-27%2015_11_22-Response.png)
+Emails are read on your own device. Nothing is uploaded, no link is opened and no attachment is run. The one optional exception is live DNS checking, which is off by default and sends only domain names to Cloudflare or Google.
 
-### EmailInspector Usage with CLI:
-* Follow the below steps:
-  1. In the command prompt or Terminal window, type the following, and press enter: <b>python EmailInspector.py<b> <file>
-     Replace <file> with any txt which have the email data. [you can get the email data by logging into your gmail selecting any email and after that clicking on "show original
-      message",copy the data from "show original message" and paste it in a txt file]
-  
+## Use it
 
-     
-     
+Needs Node 22 or newer.
 
+```sh
+npm install
+npm run dev        # web app, at the address it prints
+```
 
+`npm run build` puts a static site in `dist/` that works on any web host, and the command-line tool in `dist-cli/`.
 
+```sh
+node dist-cli/main.js message.eml
+node dist-cli/main.js inbox-folder --csv > triage.csv
+node dist-cli/main.js message.eml --live-dns --own-domain example.com --protect "Jane Doe"
+cat message.eml | node dist-cli/main.js - --json --fail-on suspicious
+```
 
+Exit codes: `0` finished, `1` matched `--fail-on`, `2` something went wrong. Run with `--help` for every option.
+
+## What it checks
+
+| Area | Examples |
+|---|---|
+| Sender checks | SPF, DKIM and DMARC as your mail server reported them. With live DNS, it verifies signatures and evaluates the records itself. Results a sender could have forged aren't trusted. |
+| Identity | Look-alike domains, borrowed brand names, misleading display names, replies sent elsewhere, forged mail from your own domain |
+| Route | Every server hop, real connecting addresses, delays, encryption, clocks that disagree |
+| Links | Text that doesn't match its destination, disguised hosts, short links, redirects, QR codes. Unwraps Outlook, Proofpoint and Google link wrappers. |
+| Attachments | Real file type against file name, programs and scripts inside ZIPs, macros, PDFs with code, HTML smuggling, SHA-256 |
+| Wording | Pressure, credential requests, payment fraud, gift cards, callback scams, extortion, instructions aimed at AI assistants |
+
+Open several emails at once to triage them together. Emails that share a sender, server, link or file are linked. Reports export as Markdown, JSON, CSV or a list of defanged indicators.
+
+## How the verdict works
+
+Each finding adds points, each area is capped, and the total out of 100 sets the verdict. The sensitivity option moves the thresholds. A critical finding, such as a program hidden in a ZIP, is always "Likely malicious".
+
+The rules are written by hand and haven't been measured against a large set of real mail, so treat the score as a guide. "No major warning signs" doesn't mean safe: a hijacked account passes every technical check.
+
+## Limits
+
+- Outlook `.msg` files aren't supported. Export as `.eml` or paste the headers.
+- Links and files aren't looked up in reputation services.
+- Wording checks cover English only.
+- Files inside ZIPs are listed by name, not unpacked.
+- DKIM can't be verified once a sender retires the key, which is common for older mail.
+
+## Code
+
+- `src/engine`: all analysis, shared by both front ends, with no browser or Node dependency
+- `src/ui`: React web app
+- `src/cli`: command-line tool
+- `samples`: made-up emails used by the app and the tests
+- `legacy`: the original 2021 Python version
+
+`npm test` runs the tests and `npm run typecheck` checks types.
