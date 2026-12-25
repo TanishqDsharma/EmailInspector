@@ -1,0 +1,28 @@
+Received: from mail-out.freepost.example (mail-out.freepost.example [198.51.100.140])
+ by mx.northwind.example with ESMTPS id 71cc for <accounts@northwind.example>;
+ Mon, 23 Nov 2026 15:42:10 +0000
+Received: from [192.0.2.61] by mail-out.freepost.example with ESMTPSA id 0b;
+ Mon, 23 Nov 2026 15:42:06 +0000
+Authentication-Results: mx.northwind.example;
+ spf=pass smtp.mailfrom=northwlnd.example;
+ dkim=pass header.d=northwlnd.example;
+ dmarc=pass (p=none) header.from=northwlnd.example
+Return-Path: <helen.marsh@northwlnd.example>
+From: Helen Marsh <helen.marsh@northwlnd.example>
+To: accounts@northwind.example
+Reply-To: helen.marsh.office@gmail.com
+Subject: Supplier payment today
+Date: Mon, 23 Nov 2026 15:42:05 +0000
+Message-ID: <5512@northwlnd.example>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+
+Hi,
+
+Are you at your desk? I need you to process a payment before 5pm.
+The supplier sent new bank details this morning, so please use those and not the ones on file.
+
+I'm in meetings all afternoon so don't call, just email me when it's done.
+Please keep this between us until the contract is announced.
+
+Helen

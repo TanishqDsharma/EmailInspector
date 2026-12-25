@@ -1,0 +1,49 @@
+{
+  "name": "email-inspector",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Private, explainable phishing analysis for raw emails. Web app and CLI on one TypeScript engine.",
+  "type": "module",
+  "bin": {
+    "email-inspector": "dist-cli/main.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "build:web": "vite build",
+    "build:cli": "vite build --config vite.cli.config.ts",
+    "build": "npm run typecheck && npm run build:web && npm run build:cli",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@fontsource-variable/archivo": "^5.3.1",
+    "@fontsource-variable/spline-sans-mono": "^5.3.1",
+    "dompurify": "^3.5.2",
+    "htmlparser2": "^12.0.0",
+    "jpeg-js": "^0.4.4",
+    "jsqr": "^1.4.0",
+    "lucide-react": "^1.96.0",
+    "pngjs": "^7.0.0",
+    "postal-mime": "^4.3.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tldts": "^7.6.10"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/pngjs": "^6.0.5",
+    "@types/qrcode": "^1.5.6",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "nodemailer": "^11.1.0",
+    "qrcode": "^1.5.4",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}
