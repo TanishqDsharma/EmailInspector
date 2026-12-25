@@ -392,6 +392,7 @@ details > summary { cursor: pointer; padding: 10px 0; font-weight: 650; color: v
 .count { font: 600 1rem/1 var(--text); letter-spacing: 0; }
 .panel { padding: 32px 0; display: grid; gap: 22px; grid-template-columns: minmax(0, 1fr); }
 .panel-title { font-size: 1.25rem; margin-top: 10px; }
+.panel .section-head { padding: 0; }
 .panel-tools { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px; }
 .lede, .note { color: var(--soft); max-width: 72ch; }
 .check-rows { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); gap: 28px 44px; }

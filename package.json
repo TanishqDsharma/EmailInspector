@@ -8,7 +8,7 @@
     "email-inspector": "dist-cli/main.js"
   },
   "engines": {
-    "node": ">=22"
+    "node": ">=22.12"
   },
   "scripts": {
     "dev": "vite",
