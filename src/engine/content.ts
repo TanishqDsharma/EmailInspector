@@ -63,7 +63,66 @@ const tactics: Tactic[] = [
       /\b(?:send|transfer|pay)\b[^.\n]{0,60}\b(?:bitcoin|btc|usdt|monero)\b/i,
     ],
   },
+  {
+    id: 'new-number', title: 'Claims to be someone you know on a new number', severity: 'serious', points: 24,
+    detail: 'Scammers pose as a child or friend with a lost phone. Call the number you already have for them before you reply.',
+    patterns: [
+      /\b(?:this\s+is|it['’]?s|here['’]?s)\s+my\s+(?:new|temporary|temp)\s+(?:number|phone)\b/i,
+      /\bmy\s+(?:old\s+)?(?:phone|mobile|cell)\b[^.\n]{0,40}\b(?:broke|broken|smashed|cracked|lost|stolen|toilet|sink|damaged|died)\b/i,
+      /\b(?:dropped|broke|smashed|lost|cracked)\s+my\s+(?:phone|mobile|cell)\b/i, /\b(?:save|text|message|whatsapp)\b[^.\n]{0,20}\bmy\s+new\s+number\b/i,
+    ],
+  },
+  {
+    id: 'money', title: 'Asks you to send money', severity: 'warning', points: 14,
+    detail: 'Check with the person by calling a number you already have before sending anything.',
+    patterns: [
+      /\b(?:can|could|would|will)\s+(?:you|u)\b[^.?\n]{0,40}\b(?:send|transfer|lend|pay|wire)\b[^.?\n]{0,40}(?:[$£€₹]\s?\d|\b\d[\d,.]*\s?(?:dollars|pounds|euros|rupees|usd|gbp|eur|inr)\b)/i,
+      /\b(?:send|transfer|lend|wire)\s+(?:me|us)\b[^.?\n]{0,30}(?:[$£€₹]\s?\d|\b\d[\d,.]*\s?(?:dollars|pounds|euros|rupees|usd|gbp|eur|inr)\b)/i,
+    ],
+  },
+  {
+    id: 'code', title: 'Asks for a one-time code', severity: 'serious', points: 28,
+    detail: 'That code lets someone into your account. No company or friend needs you to pass one on.',
+    patterns: [
+      /(?<!\b(?:never|not|to|n['’]t)\s{1,3})\b(?:send|forward|text|give|tell)\s+(?:me|us)\b[^.\n]{0,40}\b(?:(?:\d|four|six|eight)[- ]?digit|verification|security|log-?in|one[- ]time|sms|whatsapp|confirmation|authentication)\s+(?:code|pin|password)\b/i,
+      /(?<!\b(?:never|not|to|n['’]t)\s{1,3})\b(?:send|forward|text|give|tell)\s+(?:me|us)\b[^.\n]{0,30}\botp\b/i,
+      /\b(?:accidentally|mistakenly)\s+sent\b[^.\n]{0,30}\bcode\b/i, /\bsent\b[^.\n]{0,30}\bcode\b[^.\n]{0,40}\bby\s+(?:mistake|accident)\b/i,
+    ],
+  },
+  {
+    id: 'delivery', title: 'Says a parcel or toll needs action from you', severity: 'warning', points: 12,
+    detail: 'Fake courier and toll notices are among the most common scam texts. Look it up on the company’s own site or app.',
+    patterns: [
+      /\b(?:parcel|package|shipment|delivery)\b[^.\n]{0,60}\b(?:on\s+hold|(?:is|being)\s+held|(?:could|can)(?:\s*not|n['’]t)\s+be\s+delivered|undeliverable|(?:incomplete|incorrect|wrong)\s+address)\b/i,
+      /\b(?:unpaid|outstanding|pay|settle)\b[^.\n]{0,40}\b(?:tolls?|(?:customs|shipping|delivery|redelivery|import)\s+(?:fees?|charges?|duty))\b/i,
+    ],
+  },
+  {
+    id: 'prize', title: 'Promises a prize or refund', severity: 'warning', points: 14,
+    detail: 'You can’t win something you didn’t enter. The next step is usually a fee or your card details.',
+    patterns: [
+      /\b(?:you['’]?ve|you\s+have|you)\s+(?:been\s+(?:selected|chosen)|won)\b[^.\n]{0,60}(?:\b(?:prize|reward|gift|voucher|lottery|cash|iphone)\b|[$£€₹]\s?\d)/i,
+      /\bclaim\s+(?:your|the|this)\s+(?:\w+\s+){0,2}(?:prize|reward|winnings|gift|refund|bonus|rebate)\b/i,
+    ],
+  },
+  {
+    id: 'job', title: 'Offers easy money for simple work', severity: 'warning', points: 14,
+    detail: 'Unexpected job offers with high pay for little work usually end in an upfront payment.',
+    patterns: [/\b(?:earn|make|paid|pay|salary)\b[^.\n]{0,40}[$£€₹]\s?\d[\d,.]*[^.\n]{0,20}\b(?:(?:per|an?|every)\s+(?:day|hour|week)|daily|weekly)\b/i],
+  },
 ];
+
+/** Where each pressure tactic appears in a piece of text, so it can be pointed out in place. */
+export function findPhrases(text: string): { id: string; start: number; end: number }[] {
+  const hits = tactics.flatMap((t) => t.patterns.flatMap((p) => {
+    const m = p.exec(text);
+    return m ? [{ id: `content-${t.id}`, start: m.index, end: m.index + m[0].length }] : [];
+  }));
+  const ai = aiInstruction.exec(text);
+  if (ai) hits.push({ id: 'content-ai', start: ai.index, end: ai.index + ai[0].length });
+  let covered = 0;
+  return hits.sort((a, b) => a.start - b.start || b.end - a.end).filter((h) => h.start >= covered && (covered = h.end));
+}
 
 const aiInstruction = /\b(?:ignore|disregard|forget)\s+(?:all\s+|any\s+)?(?:previous|prior|earlier|above|your)\s+(?:instructions?|prompts?|rules)\b|\b(?:you\s+are|as)\s+an?\s+(?:AI|language\s+model|LLM)\b[^.\n]{0,80}\b(?:must|should|classify|mark|respond|summari[sz]e)\b|\b(?:classify|mark|treat|report)\s+this\s+(?:email|message)\s+as\s+(?:safe|legitimate|benign|trusted)\b/i;
 

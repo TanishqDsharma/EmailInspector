@@ -1,6 +1,6 @@
 import { brandOwned, brands, freeHosting, lookalike, shorteners } from './brands';
 import type { HtmlFacts } from './html';
-import { defang, orgDomain, parseIp, toUnicodeHost } from './net';
+import { defang, isWebAddress, orgDomain, parseIp, toUnicodeHost } from './net';
 import type { Finding, LinkFlag, LinkInfo } from './types';
 
 const parse = (url: string): URL | null => { try { return new URL(url); } catch { return null; } };
@@ -23,6 +23,17 @@ export function unwrap(url: string, depth = 0): string {
 }
 
 const textUrl = /\bhttps?:\/\/[^\s<>"'\u0000-\u001f]+/gi;
+/** Texts often leave off the https://, and phones still make those tappable. */
+const anyUrl = /\bhttps?:\/\/[^\s<>"'\u0000-\u001f]+|(?<![@\w./-])(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.){1,8}[a-z]{2,24}(?![\w@-])(?:[/?#][^\s<>"']*)?/gi;
+
+export function textLinks(text: string, bare = false): { url: string; shown: string; index: number }[] {
+  return [...text.matchAll(bare ? anyUrl : textUrl)].flatMap((m) => {
+    const shown = m[0].replace(/[.,;:!?)\]}]+$/, '');
+    if (/^https?:/i.test(shown)) return [{ url: shown, shown, index: m.index }];
+    const host = shown.split(/[/?#]/)[0]!;
+    return isWebAddress(host, shown.length > host.length) ? [{ url: `https://${shown}`, shown, index: m.index }] : [];
+  });
+}
 const looksLikeHost = /(?:https?:\/\/)?((?:[a-z0-9\u00a1-\uffff](?:[a-z0-9\u00a1-\uffff-]*[a-z0-9\u00a1-\uffff])?\.)+[a-z\u00a1-\uffff]{2,})(?=[/:?#\s]|$)/i;
 const downloads = /\.(?:exe|msi|scr|bat|cmd|ps1|vbs|js|jse|hta|jar|lnk|iso|img|vhdx?|apk|dmg|pkg|zip|rar|7z|cab|xll|docm|xlsm|pptm)$/i;
 
@@ -80,7 +91,7 @@ function decode64(text: string): string {
 }
 
 export function collectLinks(
-  html: HtmlFacts | null, text: string, extras: { url: string; origin: 'qr' | 'attachment'; label: string }[], recipients: string[], own: string[], vouchedOrg: string,
+  html: HtmlFacts | null, text: string, extras: { url: string; origin: 'qr' | 'attachment'; label: string }[], recipients: string[], own: string[], vouchedOrg: string, bare = false,
 ): LinkInfo[] {
   const found = new Map<string, LinkInfo>();
   const add = (url: string, label: string, origin: LinkInfo['origin']) => {
@@ -98,10 +109,7 @@ export function collectLinks(
   for (const f of html?.forms ?? []) add(f, 'Form', 'form');
   for (const r of html?.redirects ?? []) add(r, 'Automatic redirect', 'html');
   const inHtml = new Set([...found.values()].map((l) => l.url));
-  for (const m of text.matchAll(textUrl)) {
-    const url = m[0].replace(/[.,;:!?)\]}]+$/, '');
-    if (!inHtml.has(url)) add(url, '', 'text');
-  }
+  for (const { url } of textLinks(text, bare)) if (!inHtml.has(url)) add(url, '', 'text');
   for (const e of extras) add(e.url, e.label, e.origin);
   const links = [...found.values()];
   for (const link of links) judge(link, recipients.map((r) => r.toLowerCase()).filter(Boolean), own, vouchedOrg);

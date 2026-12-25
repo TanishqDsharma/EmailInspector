@@ -24,6 +24,7 @@ Analysis
   --dns <provider>    cloudflare (default) or google
   --own-domain <d>    A domain you own. Repeat for more.
   --protect <name>    A person likely to be impersonated. Repeat for more.
+  --message           Treat the input as bare text, such as an SMS or chat
   --trusted-server <s>  The name your mail server uses in Authentication-Results
 
 Automation
@@ -49,8 +50,8 @@ function render(r: Report): string {
   const a = r.authentication;
   const out = [
     `${paint(tone[r.verdict], verdictText[r.verdict].label)}${r.tactic ? ` (${r.tactic.toLowerCase()})` : ''}   risk ${r.score} of 100`,
-    line(r.subject || 'No subject'),
-    paint('gray', `From ${line(r.from?.name ?? '')} <${line(r.from?.address ?? 'unknown')}>   ${r.date ?? ''}`),
+    line(r.kind === 'message' ? r.label : r.subject || 'No subject'),
+    r.kind === 'message' ? paint('gray', 'Bare text, so the sender can’t be checked') : paint('gray', `From ${line(r.from?.name ?? '')} <${line(r.from?.address ?? 'unknown')}>   ${r.date ?? ''}`),
     heading('What to do'), ...r.actions.map((s) => `  ${s}`),
     heading('Why'),
     ...r.findings.flatMap((f) => [
@@ -58,8 +59,8 @@ function render(r: Report): string {
       paint('gray', `      ${line(f.detail)}`),
       ...(f.evidence ?? []).flatMap((e) => e.split('\n').map((part) => `      ${line(part)}`)),
     ]),
-    heading('Sender checks'),
-    ...([['SPF', a.spf], ['DKIM', a.dkim], ['DMARC', a.dmarc]] as const).map(([name, c]) => `  ${name.padEnd(6)}${c.result.padEnd(10)}${line(c.detail)}`),
+    ...(r.kind === 'message' ? [] : [heading('Sender checks'),
+      ...([['SPF', a.spf], ['DKIM', a.dkim], ['DMARC', a.dmarc]] as const).map(([name, c]) => `  ${name.padEnd(6)}${c.result.padEnd(10)}${line(c.detail)}`)]),
   ];
   if (r.hops.length) {
     out.push(heading('Route'), ...r.hops.map((h) =>
@@ -93,7 +94,7 @@ async function main(): Promise<number> {
     options: {
       help: { type: 'boolean', short: 'h' }, json: { type: 'boolean' }, md: { type: 'boolean' }, csv: { type: 'boolean' }, iocs: { type: 'boolean' },
       sensitivity: { type: 'string' }, 'live-dns': { type: 'boolean' }, dns: { type: 'string' }, 'own-domain': { type: 'string', multiple: true },
-      protect: { type: 'string', multiple: true }, 'trusted-server': { type: 'string' }, 'fail-on': { type: 'string' },
+      protect: { type: 'string', multiple: true }, 'trusted-server': { type: 'string' }, message: { type: 'boolean' }, 'fail-on': { type: 'string' },
     },
   });
   const paths = positionals[0] === 'analyze' ? positionals.slice(1) : positionals;
@@ -115,7 +116,7 @@ async function main(): Promise<number> {
   for (const file of files) {
     try {
       const data = new Uint8Array(readFileSync(file === '-' ? 0 : file));
-      reports.push((await analyze({ data, label: file === '-' ? 'Standard input' : basename(file) }, options, { decodeImage })).report);
+      reports.push((await analyze({ data, label: file === '-' ? 'Standard input' : basename(file), kind: v.message ? 'message' : 'email' }, options, { decodeImage })).report);
     } catch (error) {
       failed = true;
       console.error(`${file}: ${error instanceof Error ? error.message : error}`);

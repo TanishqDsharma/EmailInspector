@@ -7,16 +7,20 @@ import { httpsResolver } from './dns';
 import { readHtml } from './html';
 import { claimedBrand, identityFindings, isOfficialSender } from './identity';
 import { collectLinks, linkFindings } from './links';
+import { readPlainMessage } from './message';
 import { orgDomain, parseIp } from './net';
+import { readMessage } from './reading';
 import { entryHop, readRoute, routeFindings } from './route';
-import { nameTactic, nextSteps, score, sortFindings, verdictText } from './score';
+import { headlineFor, nameTactic, nextSteps, score, sortFindings, topReasons } from './score';
 import { fromBinary, headerValue, headerValues, readSource } from './source';
-import { defaultOptions, type Address, type AnalysisOptions, type Coverage, type Environment, type Indicator, type Report } from './types';
+import { defaultOptions, type Address, type AnalysisOptions, type Coverage, type Environment, type Indicator, type Kind, type Report } from './types';
 
 export interface Input {
   /** Raw message bytes from a file, or pasted text. */
   data: Uint8Array | string;
   label?: string;
+  /** Use "message" for bare text without email headers. */
+  kind?: Kind;
 }
 
 export interface Result {
@@ -40,6 +44,12 @@ const cleanDomains = (list: string[]) =>
 export async function analyze(input: Input, chosen: Partial<AnalysisOptions> = {}, env: Environment = {}): Promise<Result> {
   const options = { ...defaultOptions, ...chosen };
   const own = cleanDomains(options.ownDomains);
+  if (input.kind === 'message') {
+    const text = typeof input.data === 'string' ? input.data : new TextDecoder().decode(input.data);
+    const report = await readPlainMessage(text, input.label ?? '', options, own);
+    report.indicators = indicators(report);
+    return { report, attachedMessages: [] };
+  }
   const exact = typeof input.data !== 'string';
   const source = readSource(input.data);
   const { headers } = source;
@@ -95,10 +105,11 @@ export async function analyze(input: Input, chosen: Partial<AnalysisOptions> = {
 
   const report: Report = {
     id: [...digest.subarray(0, 8)].map((b) => b.toString(16).padStart(2, '0')).join(''),
+    kind: 'email',
     label: input.label || subject || 'Untitled email',
     analyzedAt: new Date().toISOString(),
     ...result, tactic,
-    headline: verdictText[result.verdict].headline,
+    headline: headlineFor(result.verdict),
     summary: summarize(findings, result.verdict, from?.domain, vouched),
     actions: nextSteps(result.verdict, tactic, options.liveDns),
     findings, subject, date, from, to, replyTo,
@@ -107,7 +118,7 @@ export async function analyze(input: Input, chosen: Partial<AnalysisOptions> = {
     authentication, hops, links,
     remoteImages: [...new Set(html?.remoteImages ?? [])],
     attachments: files.attachments,
-    text: visible, html: mail.html, headers,
+    text: visible, html: mail.html, reading: readMessage(html, visible, links), headers,
     coverage: coverage(source.hasBody, authentication, options, !!env.decodeImage),
     indicators: [], options,
   };
@@ -123,8 +134,7 @@ function summarize(findings: Report['findings'], verdict: Report['verdict'], dom
   if (verdict === 'clear') {
     return vouched ? `It really was sent on behalf of ${domain}, and no check found a serious problem.` : 'No check found a serious problem, though the sender isn’t fully proven.';
   }
-  const top = findings.filter((f) => f.points > 0).slice(0, 3).map((f, i) => (i ? f.title.charAt(0).toLowerCase() + f.title.slice(1) : f.title));
-  return `${top.join('; ')}.`;
+  return topReasons(findings);
 }
 
 function coverage(hasBody: boolean, auth: Report['authentication'], options: AnalysisOptions, canReadImages: boolean): Coverage[] {

@@ -130,8 +130,16 @@ export interface Indicator {
   context: string;
 }
 
+/** The message as plain structure: enough to draw it without rendering any of its HTML. */
+export interface ReadingRun { text: string; link?: number; strong?: boolean; button?: boolean; image?: boolean }
+export interface ReadingBlock { kind: 'text' | 'heading' | 'item' | 'hidden'; runs: ReadingRun[] }
+
+/** A message is bare text, such as an SMS, with nothing to show who sent it. */
+export type Kind = 'email' | 'message';
+
 export interface Report {
   id: string;
+  kind: Kind;
   label: string;
   analyzedAt: string;
   verdict: Verdict;
@@ -156,6 +164,7 @@ export interface Report {
   attachments: AttachmentInfo[];
   text: string;
   html?: string;
+  reading: ReadingBlock[];
   headers: RawHeader[];
   coverage: Coverage[];
   indicators: Indicator[];
