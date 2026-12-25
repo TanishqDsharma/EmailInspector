@@ -1,5 +1,5 @@
 import DOMPurify from 'dompurify';
-import { CircleAlert, CircleCheck, CircleQuestionMark, Info, OctagonX, TriangleAlert, type LucideIcon } from 'lucide-react';
+import { CircleAlert, CircleCheck, Info, OctagonX, TriangleAlert, type LucideIcon } from 'lucide-react';
 import { defaultOptions, type AnalysisOptions, type AuthResult, type Pixels, type Severity, type Verdict } from '../engine';
 
 export type Tone = 'critical' | 'serious' | 'warning' | 'neutral' | 'good';
@@ -8,7 +8,6 @@ export const verdictTone: Record<Verdict, Tone> = { dangerous: 'critical', suspi
 export const severityTone: Record<Severity, Tone> = { critical: 'critical', serious: 'serious', warning: 'warning', info: 'neutral', good: 'good' };
 export const severityName: Record<Severity, string> = { critical: 'Critical', serious: 'Serious', warning: 'Worth checking', info: 'Note', good: 'Good sign' };
 export const toneIcon: Record<Tone, LucideIcon> = { critical: OctagonX, serious: TriangleAlert, warning: CircleAlert, neutral: Info, good: CircleCheck };
-export const verdictIcon: Record<Verdict, LucideIcon> = { dangerous: OctagonX, suspicious: TriangleAlert, clear: CircleCheck, unknown: CircleQuestionMark };
 
 export const authTone = (result: AuthResult): Tone =>
   result === 'pass' ? 'good' : result === 'fail' ? 'critical' : result === 'softfail' || result === 'permerror' ? 'serious' : 'neutral';
@@ -54,6 +53,11 @@ export function download(name: string, type: string, text: string) {
 export const fileName = (label: string) => label.replace(/\.eml$/i, '').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').slice(0, 60).toLowerCase() || 'email';
 
 const key = 'email-inspector-options';
+const themeKey = 'email-inspector-theme';
+
+/** Dark unless someone picked light. */
+export const loadDark = () => { try { return localStorage.getItem(themeKey) !== 'light'; } catch { return true; } };
+export const saveDark = (dark: boolean) => { try { localStorage.setItem(themeKey, dark ? 'dark' : 'light'); } catch { /* the choice lasts until the tab closes */ } };
 
 /** Only settings are ever saved. Emails stay in memory and go when the tab closes. */
 export function loadOptions(): AnalysisOptions {

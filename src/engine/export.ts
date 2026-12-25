@@ -4,7 +4,7 @@ import { verdictText } from './score';
 import type { Report } from './types';
 
 export function toJson(report: Report): string {
-  const { html: _html, ...rest } = report;
+  const { html: _html, reading: _reading, ...rest } = report;
   return JSON.stringify(rest, null, 2);
 }
 
@@ -36,17 +36,19 @@ export function toMarkdown(r: Report): string {
   const a = r.authentication;
   const section = (title: string, lines: string[]) => (lines.length ? [`## ${title}`, '', ...lines, ''] : []);
   return [
-    `# ${verdictText[r.verdict].label}: ${md(r.subject || 'No subject')}`, '',
+    `# ${verdictText[r.verdict].label}: ${md(r.kind === 'message' ? r.label : r.subject || 'No subject')}`, '',
     `**Risk score:** ${r.score} of 100${r.tactic ? `  \n**Likely tactic:** ${r.tactic}` : ''}  `,
-    `**From:** ${md(r.from?.name ?? '')} ${code(defang(r.from?.address ?? 'unknown'))}  `,
-    `**Date:** ${r.date ?? 'unknown'}  `, `**Message-ID:** ${code(r.messageId ?? 'none')}`, '',
+    ...(r.kind === 'message' ? ['**Type:** pasted message, sender not checked'] : [
+      `**From:** ${md(r.from?.name ?? '')} ${code(defang(r.from?.address ?? 'unknown'))}  `,
+      `**Date:** ${r.date ?? 'unknown'}  `, `**Message-ID:** ${code(r.messageId ?? 'none')}`,
+    ]), '',
     md(r.summary), '',
     ...section('What to do', r.actions.map((s) => `- ${s}`)),
     ...section('Findings', r.findings.flatMap((f) => [
       `- **${md(f.title)}** (${f.severity}${f.technique ? `, ${f.technique.id}` : ''}): ${md(f.detail)}`,
       ...(f.evidence ?? []).map((e) => `  - ${md(e)}`),
     ])),
-    ...section('Authentication', [
+    ...section('Authentication', r.kind === 'message' ? [] : [
       '| Check | Result | Domain | Source |', '|---|---|---|---|',
       ...([['SPF', a.spf], ['DKIM', a.dkim], ['DMARC', a.dmarc]] as const).map(([n, c]) => `| ${n} | ${c.result} | ${md(defang(c.domain ?? '–'))} | ${md(c.detail)} |`),
     ]),

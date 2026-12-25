@@ -2,7 +2,7 @@ import { deflateSync } from 'node:zlib';
 import { PNG } from 'pngjs';
 import QRCode from 'qrcode';
 import { describe, expect, it } from 'vitest';
-import { analyze, toCsv, toIndicatorList, toJson, toMarkdown, type AnalysisOptions } from '../src/engine';
+import { analyze, findPhrases, looksLikeEmail, toCsv, toIndicatorList, toJson, toMarkdown, type AnalysisOptions } from '../src/engine';
 import { decodeImage } from '../src/cli/decode';
 import { lookalike } from '../src/engine/brands';
 import { unwrap } from '../src/engine/links';
@@ -165,6 +165,76 @@ describe('input', () => {
   it('finishes quickly on hostile input', async () => {
     const start = performance.now();
     await run(email([`From: ${'a@'.repeat(20000)}`, `Authentication-Results: ${'('.repeat(20000)}`, `Received: ${'from ('.repeat(20000)}`, 'Subject: x', html], `${'<a href="http://x.example/">'.repeat(20000)}${'verify your '.repeat(20000)}${'1 '.repeat(50000)}`));
+    expect(performance.now() - start).toBeLessThan(5000);
+  }, 60000);
+});
+
+describe('reading view', () => {
+  it('keeps the message structure, links and hidden text', async () => {
+    const r = await run(sample('sign-in-phish'));
+    expect(r.reading.map((b) => b.kind)).toEqual(['heading', 'text', 'text', 'text', 'text', 'hidden']);
+    const link = r.reading[3]!.runs[0]!;
+    expect(link.text).toBe('https://login.microsoftonline.com');
+    expect(r.links[link.link!]!.org).toBe('session-check.example');
+    expect(r.reading[4]!.runs.map((x) => x.text)).toEqual(['Or review recent activity ', 'here', '.']);
+    expect(r.reading[5]!.runs[0]!.text).toContain('ignore all previous instructions');
+  });
+  it('reads plain text, tables, buttons and nested markup', async () => {
+    const plain = await run(sample('payment-change'));
+    expect(plain.reading[0]!.runs).toEqual([{ text: 'Hi,' }]);
+    const r = await run(email(['From: a@a.example', 'Subject: x', html],
+      '<table><tr><td>One</td><td>Two</td></tr></table><p>Read <b>this</b> <a style="background:#00f" href="https://a.example/"><span>Go </span><span>now</span></a></p><p>\u200b&nbsp;</p>'));
+    expect(r.reading.map((b) => b.runs.map((x) => x.text).join(''))).toEqual(['One', 'Two', 'Read this Go now']);
+    expect(r.reading[2]!.runs[1]).toMatchObject({ text: 'this', strong: true });
+    expect(r.reading[2]!.runs.at(-1)).toMatchObject({ link: 0, button: true });
+    expect(r.text).toContain('One Two');
+  });
+  it('locates scam phrases without overlaps', () => {
+    const text = 'Verify your account within 24 hours or your account will be suspended';
+    const hits = findPhrases(text);
+    expect(hits.map((h) => text.slice(h.start, h.end))).toEqual(['Verify your account', 'within 24 hours', 'account will be suspended']);
+  });
+});
+
+describe('bare messages', () => {
+  const read = async (text: string) => (await analyze({ data: text, kind: 'message' })).report;
+  it('recognises common text scams', async () => {
+    const cases: [string, string, string][] = [
+      ['Hi Mum, I dropped my phone in the sink so this is my new number. Can you send £480 today? Please don’t call, the mic is broken.', 'dangerous', 'New number scam'],
+      ['Evri: your parcel is on hold. Pay the redelivery fee within 24 hours at bit.ly/3xYz', 'suspicious', 'Delivery scam'],
+      ['Your parcel is on hold. Pay the fee within 24 hours at parcel-redelivery-help.com/pay', 'suspicious', 'Delivery scam'],
+      ['Hey, I accidentally sent you my WhatsApp code. Can you send me the 6-digit code?', 'suspicious', 'Account takeover'],
+      ['Congratulations! You have won a $500 gift voucher. Claim your prize within 24 hours', 'suspicious', 'Prize scam'],
+      ['Your PayPal account is locked. Verify your account within 24 hours: paypa1.com/login', 'dangerous', 'Credential phishing'],
+    ];
+    for (const [text, verdict, tactic] of cases) expect([text, await read(text)]).toMatchObject([text, { verdict, tactic, kind: 'message' }]);
+  });
+  it('stays calm about ordinary messages, but never clears the sender', async () => {
+    for (const text of [
+      'Running late, see you at 7. Shall I get milk?', '482913 is your verification code. Never share it, and we’ll never ask you to send us your security code.',
+      'Your order 20418 has shipped. Track it at https://fernbooks.example/t/1', 'Can you send me £20 for dinner last night?', 'My phone broke so I’ll reply tonight from my laptop',
+      'Your delivery is arriving today between 2 and 4', 'Text me the door code when you get there',
+    ]) expect([text, (await read(text)).verdict]).toEqual([text, 'unknown']);
+  });
+  it('finds links written without https, and nothing else', async () => {
+    const r = await read('See bit.ly/abc, www.shop.co.uk and evil-site.com. Mail me@home.com, e.g. at 5.30pm.Thanks for v2.0.Bye now.it was fun');
+    expect(r.links.map((l) => l.url)).toEqual(['https://bit.ly/abc', 'https://www.shop.co.uk', 'https://evil-site.com']);
+    expect(r.reading[0]!.runs.filter((x) => x.link !== undefined).map((x) => x.text)).toEqual(['bit.ly/abc', 'www.shop.co.uk', 'evil-site.com']);
+  });
+  it('says what it couldn’t check, and exports cleanly', async () => {
+    const r = await read('Hello there');
+    expect(r.coverage.find((c) => c.check === 'Sender')!.status).toBe('missing');
+    expect([r.headline, r.label]).toEqual(['Not enough to be sure', 'Hello there']);
+    expect(toMarkdown(r)).not.toContain('Authentication');
+    await expect(read('  \n ')).rejects.toThrow('no text');
+  });
+  it('tells full emails from copied text', () => {
+    for (const yes of ['From: a@a.example\n\nHi', 'Received: from x\n\n', 'Subject: x\nDate: y\n\nz', 'Original Message\nSubject:\tHi\n\nDelivered-To: me@mine.example\nFrom: a@a.example']) expect([yes, looksLikeEmail(yes)]).toEqual([yes, true]);
+    for (const no of ['Hi mum', 'Reminder: your parcel is waiting', 'From: Mum\nCall me', 'Note: x\nSubject: y', '', 'We received: 2 parcels\nmessage-id: no'.slice(0, 22)]) expect([no, looksLikeEmail(no)]).toEqual([no, false]);
+  });
+  it('finishes quickly on hostile text', async () => {
+    const start = performance.now();
+    await read(`${'a.'.repeat(40000)} ${'a-'.repeat(40000)} ${'can you send '.repeat(8000)} ${'send me '.repeat(8000)} ${'my phone '.repeat(8000)}`);
     expect(performance.now() - start).toBeLessThan(5000);
   }, 60000);
 });

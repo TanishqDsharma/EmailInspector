@@ -1,5 +1,6 @@
-import '@fontsource-variable/archivo/wdth.css';
-import '@fontsource-variable/spline-sans-mono/index.css';
+import '@fontsource-variable/atkinson-hyperlegible-mono/index.css';
+import '@fontsource-variable/atkinson-hyperlegible-next/index.css';
+import '@fontsource-variable/funnel-display/index.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';

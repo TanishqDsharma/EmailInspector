@@ -1,6 +1,6 @@
 import { ArrowDown, Download, Lock, LockOpen } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { defang, entryHop, formatDelay, toCsv, toIndicatorList, toJson, toMarkdown, type AuthCheck, type DkimSignature, type LinkInfo, type Report, type Result } from '../engine';
+import { defang, entryHop, formatDelay, toCsv, toIndicatorList, toJson, toMarkdown, type AuthCheck, type DkimSignature, type LinkFlag, type LinkInfo, type Report, type Result } from '../engine';
 import type { Source } from './App';
 import { CopyButton, Empty, ToneIcon } from './bits';
 import { authTone, authWord, download, fileName, formatDate, formatSize, inertHtml, severityTone } from './lib';
@@ -74,7 +74,6 @@ export function RoutePanel({ report }: { report: Report }) {
             {i > 0 && h.delay !== undefined && <p className={`leg${h.delay < -300 || h.delay > 21600 ? ' odd' : ''}`}><ArrowDown size={16} aria-hidden />{h.delay < 0 ? `${formatDelay(h.delay)} earlier than the step before` : formatDelay(h.delay)}</p>}
             <div className="stop">
               <p className="stop-name"><strong>{h.helo ?? 'Unnamed server'}</strong> to <strong>{h.by ?? 'unknown'}</strong></p>
-              {h === entry && <p className="stop-entry">This is where it reached your mail system</p>}
               <dl className="facts">
                 <div><dt>Connected from</dt><dd>{h.ip ? <>{h.ip}{h.ipKind === 'private' && ' (inside a private network)'}{h.ipKind === 'loopback' && ' (the same machine)'}</> : 'Not recorded'}</dd></div>
                 {h.rdns && h.rdns !== h.helo && <div><dt>Real name of that address</dt><dd>{h.rdns}</dd></div>}
@@ -83,6 +82,7 @@ export function RoutePanel({ report }: { report: Report }) {
               </dl>
               <details><summary>Original header</summary><pre>{h.raw}</pre></details>
             </div>
+            {h === entry && i < hops.length - 1 && <p className="curtain"><span>Your mail system starts here</span></p>}
           </li>
         ))}
       </ol>
@@ -96,13 +96,16 @@ const flagWord: Partial<Record<LinkInfo['flags'][number], string>> = {
   'free-hosting': 'Free page host', download: 'File download', insecure: 'Not encrypted', qr: 'QR code', form: 'Form', wrapped: 'Unwrapped',
 };
 
+/** Common in ordinary mail, so they don't get the red box. */
+const minorFlags = new Set<LinkFlag>(['wrapped', 'insecure', 'shortener', 'recipient-in-url', 'download']);
+
 export function LinksPanel({ report }: { report: Report }) {
   const [only, setOnly] = useState(false);
   const flagged = report.links.filter((l) => l.flags.length);
   const list = [...(only ? flagged : report.links)].sort((a, b) => b.flags.length - a.flags.length);
   return (
     <>
-      {!report.links.length ? <Empty>This email has no links.</Empty> : (
+      {!report.links.length ? <Empty>This {report.kind} has no links.</Empty> : (
         <>
           <div className="panel-tools">
             <label className="check inline"><input type="checkbox" checked={only} onChange={(e) => setOnly(e.target.checked)} /><span>Only links with something to check ({flagged.length})</span></label>
@@ -116,9 +119,10 @@ export function LinksPanel({ report }: { report: Report }) {
               const at = l.org ? safe.lastIndexOf(host, hostEnd - host.length) : -1;
               return (
                 <li key={i} className="card">
-                  <p className="link-text">{l.text ? `“${l.text.slice(0, 200)}”` : 'Shown as a plain address'}{l.count > 1 && ` (${l.count} times)`}</p>
+                  <h3 className="link-owner">{l.org || 'Not a web address'}</h3>
+                  <p className="muted">{l.text ? `Shown as “${l.text.slice(0, 200)}”` : 'Shown as a plain address'}{l.count > 1 && `, ${l.count} times`}</p>
                   <p className="link-target">{at < 0 ? safe : <>{safe.slice(0, at)}<mark>{host}</mark>{safe.slice(at + host.length)}</>}<CopyButton text={safe} label="Copy safe version of this link" /></p>
-                  {l.flags.length > 0 && <ul className="chips">{l.flags.map((f) => <li key={f}>{flagWord[f]}</li>)}</ul>}
+                  {l.flags.length > 0 && <ul className="chips">{l.flags.map((f) => <li key={f} className={minorFlags.has(f) ? 'minor' : ''}>{flagWord[f]}</li>)}</ul>}
                   {l.notes.map((n) => <p key={n} className="card-note">{n}</p>)}
                 </li>
               );
@@ -148,7 +152,7 @@ export function AttachmentsPanel({ result, onSources }: { result: Result; onSour
             {a.qr && <p className="card-note">The QR code says {defang(a.qr[0]!)}</p>}
             {!!a.entries?.length && <details><summary>{a.entries.length} {a.entries.length === 1 ? 'file' : 'files'} inside</summary><ul className="plain-list">{a.entries.map((e, n) => <li key={n}>{e}</li>)}</ul></details>}
             <p className="hash"><span>SHA-256</span><code>{a.sha256}</code><CopyButton text={a.sha256} label="Copy SHA-256" /></p>
-            {nested && <button type="button" className="button" onClick={() => onSources([nested])}>Inspect this email</button>}
+            {nested && <button type="button" className="button" onClick={() => onSources([nested])}>Analyze this email</button>}
           </li>
         );
       })}
@@ -156,7 +160,7 @@ export function AttachmentsPanel({ result, onSources }: { result: Result; onSour
   );
 }
 
-export function MessagePanel({ report }: { report: Report }) {
+export function OriginalPanel({ report }: { report: Report }) {
   const [view, setView] = useState<'safe' | 'text' | 'html'>(report.html ? 'safe' : 'text');
   const inert = useMemo(() => (report.html ? inertHtml(report.html) : ''), [report.html]);
   if (!report.text && !report.html) return <Empty>There’s no message body, only headers.</Empty>;
@@ -198,7 +202,7 @@ export function ExportPanel({ report, all }: { report: Report; all: Report[] }) 
         <CopyButton text={toMarkdown(report)}>Copy report</CopyButton>
         <button type="button" className="button" onClick={() => download(`${name}.md`, 'text/markdown', toMarkdown(report))}><Download size={18} aria-hidden />Markdown</button>
         <button type="button" className="button" onClick={() => download(`${name}.json`, 'application/json', toJson(report))}><Download size={18} aria-hidden />JSON</button>
-        <button type="button" className="button" onClick={() => download('emails.csv', 'text/csv', `\ufeff${toCsv(all)}`)}><Download size={18} aria-hidden />{all.length > 1 ? `CSV of all ${all.length} emails` : 'CSV'}</button>
+        <button type="button" className="button" onClick={() => download('emails.csv', 'text/csv', `\ufeff${toCsv(all)}`)}><Download size={18} aria-hidden />{all.length > 1 ? `CSV of all ${all.length}` : 'CSV'}</button>
       </div>
       <div className="section-head"><h3 className="panel-title">Indicators</h3><CopyButton text={toIndicatorList(report)}>Copy indicators</CopyButton></div>
       <p className="muted">Links and addresses are broken on purpose, so nobody can click them by accident. The JSON file has the working versions.</p>

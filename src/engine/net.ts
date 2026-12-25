@@ -1,4 +1,4 @@
-import { getDomain } from 'tldts';
+import { getDomain, parse as parseDomain } from 'tldts';
 import type { IpKind } from './types';
 
 /** Registrable domain, treating shared hosts such as github.io as separate owners. */
@@ -6,6 +6,12 @@ export function orgDomain(host: string): string {
   const clean = host.trim().toLowerCase().replace(/\.$/, '');
   if (!clean) return '';
   return getDomain(clean, { allowPrivateDomains: true }) ?? clean;
+}
+
+/** Decides whether "name.ending" in running text is an address and not a missing space. */
+export function isWebAddress(host: string, hasPath: boolean): boolean {
+  const { isIcann, domain, publicSuffix } = parseDomain(host);
+  return !!isIcann && !!domain && (hasPath || /^www\./i.test(host) || (publicSuffix ?? '').length > 2);
 }
 
 export function parseIp(input: string): { version: 4 | 6; value: bigint } | null {
